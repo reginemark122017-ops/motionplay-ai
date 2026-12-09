@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.angular/
+public/models/
+public/wasm/
+android/
+release/
