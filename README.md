@@ -1,4 +1,4 @@
-# MotionPlay AI v1.0
+# MotionPlay AI v1.1
 Single-player camera-controlled Balloon Pop. No cloud inference or paid API. Source release; device/build validation still required.
 
 ## Windows (recommended for Android)
@@ -26,4 +26,7 @@ Use Android's built-in Cast / Wireless Projection before launching the app, or c
 - Landscape and TV mirror work; check latency and heat over 10 minutes.
 
 ## Troubleshooting
-If model download fails, download the URL in scripts/assets.mjs manually to public/models/pose_landmarker_lite.task and rerun npm run assets. If camera fails check Android app permissions and WebView updates. Use good lighting and avoid occlusion. CPU inference is capped at roughly 20 attempts/sec and may be slower on older phones. No multiplayer or dedicated TV receiver in v1.0. Dependency install/build and physical-device testing have not been verified in the authoring environment.
+If model download fails, download the URL in scripts/assets.mjs manually to public/models/pose_landmarker_lite.task and rerun npm run assets. If camera fails check Android app permissions and WebView updates. Use good lighting and avoid occlusion. CPU inference is capped at roughly 20 attempts/sec and may be slower on older phones. No multiplayer or dedicated TV receiver in v1.1. Dependency install/build and physical-device testing have not been verified in the authoring environment.
+
+## v1.1 AR upgrade
+The mirrored camera fills the 16:9 game arena using object-fit: cover. The transparent Phaser canvas shares that arena. Wrist coordinates use the same center-crop transform; calibration validates visibility rather than stretching coordinates. Both cameras are mirrored intentionally. Single player, wrist-based tracking (not finger tracking). Black bars may appear on non-16:9 displays. Test camera alignment at all edges, flip camera, tracking loss, replay and airplane mode. Debug keys may differ between CI builds: uninstall the previous APK if Android rejects the update. No device or full build testing was performed for this release.

@@ -10,3 +10,10 @@ if not any(e.get(a('name'))=='android.permission.CAMERA' for e in root.findall('
 activity=next(e for e in root.findall('application/activity') if e.get(a('name'),'').endswith('MainActivity'))
 activity.set(a('screenOrientation'),'landscape')
 t.write(p,encoding='utf-8',xml_declaration=True)
+
+import re
+build = Path('android/app/build.gradle')
+s = build.read_text()
+s = re.sub(r'(?m)^(\s*versionCode\s+)\d+', r'\g<1>2', s)
+s = re.sub(r'(?m)^(\s*versionName\s+)["\'][^"\']+["\']', r'\g<1>"1.1.0"', s)
+build.write_text(s)
