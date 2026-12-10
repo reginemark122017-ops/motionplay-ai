@@ -1,51 +1,202 @@
+
 name: Build MotionPlay APK
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: motionplay-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-java@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          accept-android-sdk-licenses: true
+
+      - name: Verify build environment
+        run: |
+          node --version
+          npm --version
+          java -version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          sdkmanager --version
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
       - name: Bundle offline AI assets
         run: npm run assets
+
       - name: Compile Angular
         run: npm run build
+
       - name: Configure Android
+        shell: bash
         run: |
-          if [ ! -d android ]; then npx cap add android; fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
           python3 scripts/configure-android.py
           npx cap sync android
-      - name: Build signed debug APK
+
+      - name: Build signed debug APK with automatic retry
         working-directory: android
-        run: bash gradlew assembleDebug --stacktrace
-      - name: Verify and package APK
+        shell: bash
+        timeout-minutes: 45
         run: |
+          set -euo pipefail
+
+          chmod +x gradlew
+
+          MAX_ATTEMPTS=4
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+
+            echo "========================================"
+            echo "APK Build Attempt $attempt/$MAX_ATTEMPTS"
+            echo "========================================"
+
+            if ./gradlew assembleDebug \
+              --no-daemon \
+              --max-workers=2 \
+              --stacktrace \
+              2>&1 | tee "gradle-build-$attempt.log"; then
+
+              echo "APK BUILD SUCCESSFUL"
+              exit 0
+
+            fi
+
+            if ! grep -Eqi \
+              '429|Too Many Requests|503|502|504|Read timed out|Connection reset|Connection timed out' \
+              "gradle-build-$attempt.log"; then
+
+              echo "Non-network build error detected."
+              exit 1
+
+            fi
+
+            if [ "$attempt" -eq "$MAX_ATTEMPTS" ]; then
+
+              echo "Maximum build attempts reached."
+              exit 1
+
+            fi
+
+            WAIT_TIME=$((attempt * 90))
+
+            echo "Network or rate-limit error detected."
+            echo "Retrying in $WAIT_TIME seconds..."
+
+            sleep "$WAIT_TIME"
+
+          done
+
+      - name: Verify and package APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
           mkdir -p release
-          cp android/app/build/outputs/apk/debug/app-debug.apk release/MotionPlay-AI-v1.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs release/MotionPlay-AI-v1.0.apk
-          unzip -Z1 release/MotionPlay-AI-v1.0.apk > /tmp/apk-files.txt
-          grep -Fx 'assets/public/models/pose_landmarker_lite.task' /tmp/apk-files.txt
-          grep -E '^assets/public/wasm/.*\.wasm$' /tmp/apk-files.txt
+
+          APK_SOURCE="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK_TARGET="release/MotionPlay-AI-v1.0.apk"
+
+          if [ ! -f "$APK_SOURCE" ]; then
+            echo "ERROR: APK file not found."
+            exit 1
+          fi
+
+          cp "$APK_SOURCE" "$APK_TARGET"
+
+          echo "Verifying APK signature..."
+
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            verify \
+            --verbose \
+            --print-certs \
+            "$APK_TARGET"
+
+          echo "Verifying offline AI assets..."
+
+          unzip -Z1 "$APK_TARGET" > /tmp/apk-files.txt
+
+          grep -Fx \
+            'assets/public/models/pose_landmarker_lite.task' \
+            /tmp/apk-files.txt
+
+          grep -E \
+            '^assets/public/wasm/.*\.wasm$' \
+            /tmp/apk-files.txt
+
+          echo "Generating SHA-256 checksum..."
+
           cd release
+
           sha256sum MotionPlay-AI-v1.0.apk > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+
+          echo "========================================"
+          echo "APK VERIFICATION SUCCESSFUL"
+          echo "========================================"
+
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Upload MotionPlay APK
+        uses: actions/upload-artifact@v4
         with:
           name: MotionPlay-AI-v1.0-APK
           path: release/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload build error logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotionPlay-Build-Error-Logs
+          path: android/gradle-build-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Build summary
+        if: success()
+        run: |
+          echo "## MotionPlay AI APK Build Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Application: MotionPlay AI v1.0" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK signing: Verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Offline AI model: Verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "- WASM runtime: Verified" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256 checksum: Generated" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Download the APK from the Artifacts section." >> "$GITHUB_STEP_SUMMARY"
