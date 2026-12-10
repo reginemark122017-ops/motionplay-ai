@@ -1,12 +1,13 @@
 {
   "name": "motionplay-ai",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "scripts": {
     "assets": "node scripts/assets.mjs",
-    "start": "ng serve",
-    "build": "ng build",
-    "android": "npm run build && cap sync android"
+    "start": "npm run worker && ng serve",
+    "build": "npm run worker && ng build",
+    "android": "npm run build && cap sync android",
+    "worker": "esbuild src/pose.worker.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=public/pose-worker.js"
   },
   "dependencies": {
     "@angular/core": "19.2.15",
@@ -27,6 +28,7 @@
     "@angular-devkit/build-angular": "19.2.15",
     "@angular/compiler-cli": "19.2.15",
     "@capacitor/cli": "7.4.3",
-    "typescript": "5.8.3"
+    "typescript": "5.8.3",
+    "esbuild": "0.25.5"
   }
 }

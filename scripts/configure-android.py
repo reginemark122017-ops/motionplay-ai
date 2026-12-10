@@ -15,7 +15,7 @@ import re
 build = Path('android/app/build.gradle')
 s = build.read_text()
 s = re.sub(r'(?m)^(\s*versionCode\s+)\d+', r'\g<1>6', s)
-s = re.sub(r'(?m)^(\s*versionName\s+)["\'][^"\']+["\']', r'\g<1>"1.5.0"', s)
+s = re.sub(r'(?m)^(\s*versionName\s+)["\'][^"\']+["\']', r'\g<1>"1.6.0"', s)
 build.write_text(s)
 # Apply immersive mode to the generated Capacitor activity.
 for java in Path('android/app/src/main/java').rglob('MainActivity.java'):
